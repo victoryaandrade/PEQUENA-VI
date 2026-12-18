@@ -5,12 +5,18 @@ module.exports = defineConfig([
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': ['error', {
-        patterns: [{
-          group: ['@react-navigation/*'],
-          message: 'Use as APIs de navegação do expo-router para compartilhar o contexto do Router.',
-        }],
-      }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@react-navigation/*'],
+              message:
+                'Use as APIs de navegação do expo-router para compartilhar o contexto do Router.',
+            },
+          ],
+        },
+      ],
     },
   },
   { ignores: ['coverage/**', 'dist/**', 'android/**', 'ios/**', '.expo/**'] },

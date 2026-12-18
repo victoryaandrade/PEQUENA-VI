@@ -210,6 +210,12 @@ Isso não substitui um teste com Expo SQLite no dispositivo.
 GitHub Actions repete as verificações e o empacotamento ao fazer push/abrir PR;
 a execução remota depende de o projeto ser publicado em um repositório GitHub.
 
+Os testes de integração do Router usam os layouts reais de `src/app`, sem simular
+os hooks de navegação. A análise da falha de contexto, a correção e a relação das
+rotas cobertas estão em [navegação](docs/navigation.md). No SDK 58, use os exports de
+`expo-router` para tema e proteção de saída; o lint impede imports externos de
+`@react-navigation/*` no código da aplicação.
+
 ## Próximas entregas
 
 | Etapa                                                               | Estado                                                 |

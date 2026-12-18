@@ -11,7 +11,7 @@ Resultados obtidos nesta entrega, sobre a árvore de dependências do lockfile.
 | Instalação `npm ci --prefer-offline --no-audit --no-fund` | Aprovada            |
 | TypeScript strict                                         | Aprovado            |
 | ESLint sem avisos                                         | Aprovado            |
-| Jest e React Native Testing Library                       | 11 testes aprovados |
+| Jest e React Native Testing Library                       | 33 testes aprovados |
 | Repositório com SQLite real, durabilidade e migrations    | 4 testes aprovados  |
 | Prettier                                                  | Aprovado            |
 | Dependências nativas compatíveis (`expo install --check`) | Aprovado            |
@@ -26,6 +26,18 @@ O empacotamento final contém somente os cinco arquivos de fonte usados e a fam�
 Feather: 39 assets no total, incluindo recursos internos do Router. Os bundles
 Hermes Android e iOS têm aproximadamente 3,8 MB cada. A configuração pública
 do Expo foi validada com os alvos Android/iOS e o esquema `escreva://`.
+
+## Correção do contexto de navegação
+
+O erro de navegação relatado no Expo Go foi reproduzido em um teste com os layouts
+de produção e corrigido migrando os imports externos de React Navigation para os
+exports do Expo Router. Foram acrescentados 22 testes de integração: o total atual
+é de 33 testes Jest/RNTL e quatro testes SQLite. Consulte
+[a análise de causa, as rotas e a validação](navigation.md).
+
+Esses testes usam os contextos reais do Router; o retorno HTTP 200 de um bundle,
+sozinho, não verifica a renderização das telas. Criação/edição de capítulos ainda
+não existe nesta versão e não é apresentada como validada.
 
 ## Verificação adicional de instalação e Expo Go
 
