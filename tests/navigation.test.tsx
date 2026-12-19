@@ -9,6 +9,7 @@ import {
   waitFor,
 } from 'expo-router/testing-library';
 import type { Book, Idea, Preferences } from '@/shared/types/workspace';
+import { createDraftRepository } from './helpers/drafts';
 
 // Persistência e recursos nativos são substituídos; Router, layouts e hooks de
 // navegação são os mesmos da aplicação, inclusive useFormExit.
@@ -49,6 +50,8 @@ const idea: Idea = {
 const mockWorkspace = {
   books: [book],
   ideas: [idea],
+  drafts: [],
+  repository: createDraftRepository(),
   preferences: { theme: 'light', textSize: 'regular' } as Preferences,
   saveBook: jest.fn().mockResolvedValue(undefined),
   saveIdea: jest.fn().mockResolvedValue(undefined),
@@ -92,7 +95,7 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/biblioteca'));
     expect(mockWorkspace.saveBook).toHaveBeenCalledWith(
       { title: 'Novo livro de teste', synopsis: '', color: 'clay' },
-      undefined,
+      undefined, 'book:new',
     );
     expect(Alert.alert).not.toHaveBeenCalled();
   });
@@ -106,7 +109,7 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/biblioteca'));
     expect(mockWorkspace.saveBook).toHaveBeenCalledWith(
       { title: 'Título revisado', synopsis: book.synopsis, color: book.color },
-      book,
+      book, `book:${book.id}`,
     );
   });
 
@@ -119,7 +122,7 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/ideias'));
     expect(mockWorkspace.saveIdea).toHaveBeenCalledWith(
       { title: '', body: 'Uma nova cena de teste.' },
-      undefined,
+      undefined, 'idea:nova',
     );
     expect(Alert.alert).not.toHaveBeenCalled();
   });
@@ -133,7 +136,7 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/ideias'));
     expect(mockWorkspace.saveIdea).toHaveBeenCalledWith(
       { title: idea.title, body: 'Texto revisado de teste.' },
-      idea,
+      idea, `idea:${idea.id}`,
     );
   });
 

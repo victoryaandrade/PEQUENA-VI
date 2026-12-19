@@ -15,7 +15,7 @@ export function HomeScreen() {
       <View style={styles.between}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Icon name="feather" size={25} />
-          <Text variant="heading">escreva</Text>
+          <Text variant="heading">Pequena Vi</Text>
         </View>
         <Pressable
           accessibilityRole="button"

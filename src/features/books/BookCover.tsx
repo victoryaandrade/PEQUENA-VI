@@ -1,7 +1,9 @@
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/shared/components/ui';
 import { fonts } from '@/shared/theme/ThemeProvider';
 import type { Book, BookColor } from '@/shared/types/workspace';
+import type { BookSettings } from '@/shared/types/studio';
+import { useWorkspace } from '@/features/workspace/WorkspaceProvider';
 
 export const coverColors: Record<BookColor, { background: string; text: string; line: string }> = {
   clay: { background: '#8A5141', text: '#FFF2E2', line: '#BD8A70' },
@@ -14,16 +16,18 @@ export function BookCover({
   onPress,
   compact = false,
 }: {
-  book: Pick<Book, 'title' | 'color'>;
+  book: Pick<Book, 'title' | 'color'> & { settings?: Partial<BookSettings> };
   onPress?: () => void;
   compact?: boolean;
 }) {
   const palette = coverColors[book.color];
-  const cover = (
+  const { files } = useWorkspace();
+  const cover = files?.find((file) => file.id === book.settings?.coverFileId && file.localUri);
+  const content = (
     <View
       style={{
         minHeight: compact ? 156 : 224,
-        backgroundColor: palette.background,
+        backgroundColor: book.settings?.coverBackgroundColor || palette.background,
         borderRadius: 4,
         borderTopRightRadius: 12,
         borderBottomRightRadius: 12,
@@ -32,6 +36,7 @@ export function BookCover({
         overflow: 'hidden',
       }}
     >
+      {cover?.localUri && <><Image source={{ uri: cover.localUri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" /><View style={[StyleSheet.absoluteFillObject,{ backgroundColor: '#00000055' }]} /></>}
       <View
         style={{
           position: 'absolute',
@@ -46,11 +51,12 @@ export function BookCover({
       <Text
         variant={compact ? 'reading' : 'heading'}
         numberOfLines={4}
-        style={{ color: palette.text, fontFamily: fonts.title }}
+        style={{ color: book.settings?.coverTextColor || (cover ? '#FFFCF8' : palette.text), fontFamily: book.settings?.font === 'sans' ? fonts.strong : fonts.title }}
       >
-        {book.title}
+        {book.settings?.coverTitle || book.title}
       </Text>
       <View style={{ height: 1, backgroundColor: palette.line, width: '45%' }} />
+      {book.settings?.author ? <Text variant="small" numberOfLines={2} style={{ color: book.settings.coverTextColor || (cover ? '#FFFCF8' : palette.text) }}>{book.settings.author}</Text> : null}
     </View>
   );
   return onPress ? (
@@ -60,9 +66,9 @@ export function BookCover({
       onPress={onPress}
       style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.75 : 1 })}
     >
-      {cover}
+      {content}
     </Pressable>
   ) : (
-    cover
+    content
   );
 }

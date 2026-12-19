@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider';
-import { bookSchema, type BookInput } from '@/features/workspace/schemas';
+import { bookDraftSchema, bookSchema, type BookInput } from '@/features/workspace/schemas';
 import { BookCover } from './BookCover';
 import { Button, EmptyState, Field, Header, Screen, Text } from '@/shared/components/ui';
 import { useFormExit } from '@/shared/hooks/useFormExit';
 import type { BookColor } from '@/shared/types/workspace';
+import { usePersistentDraft } from '@/shared/hooks/usePersistentDraft';
 
 export function BookFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -16,21 +17,26 @@ export function BookFormScreen() {
   const existing = books.find((book) => book.id === id);
   const [error, setError] = useState('');
   const saving = useRef(false);
+  const draftId = id ? `book:${id}` : 'book:new';
+  const draft = usePersistentDraft(draftId, id ? `/livro/${id}` : '/novo-livro', {
+    title: existing?.title ?? '', synopsis: existing?.synopsis ?? '', color: existing?.color ?? 'clay',
+  }, (value) => bookDraftSchema.parse(value));
   const {
     control,
     handleSubmit,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<BookInput>({
     resolver: zodResolver(bookSchema),
-    defaultValues: {
-      title: existing?.title ?? '',
-      synopsis: existing?.synopsis ?? '',
-      color: existing?.color ?? 'clay',
-    },
+    defaultValues: draft.initial,
   });
-  const finish = useFormExit(isDirty, '/biblioteca');
+  const finish = useFormExit(isDirty, '/biblioteca', { onDiscard: draft.clear });
   const title = useWatch({ control, name: 'title' });
   const color = useWatch({ control, name: 'color' });
+  const synopsis = useWatch({ control, name: 'synopsis' });
+  const writer = draft.writer;
+  useEffect(() => {
+    if (isDirty) void writer.submit({ title, synopsis, color }).catch(() => undefined);
+  }, [writer, isDirty, title, synopsis, color]);
   if (id && !existing)
     return (
       <Screen>
@@ -47,7 +53,8 @@ export function BookFormScreen() {
       saving.current = true;
       setError('');
       try {
-        await saveBook(input, existing);
+        await writer.flush();
+        await saveBook(input, existing, draftId);
         finish();
       } catch {
         saving.current = false;
@@ -121,6 +128,7 @@ export function BookFormScreen() {
         />
       </View>
       {error && <Text accessibilityRole="alert">{error}</Text>}
+      {draft.state.failed ? <><Text accessibilityRole="alert">Não foi possível guardar o rascunho. Seu texto continua aqui.</Text><Button label="Tentar salvar rascunho" variant="secondary" onPress={() => { void writer.flush().catch(() => undefined); }} /></> : <Text variant="small" muted>{draft.state.pending ? 'Guardando rascunho…' : draft.state.savedAt || draft.recovered ? 'Rascunho guardado neste dispositivo.' : 'Seu rascunho será guardado enquanto você escreve.'}</Text>}
       <Button
         label="Salvar livro"
         icon="check"

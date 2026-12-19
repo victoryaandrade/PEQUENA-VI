@@ -15,3 +15,5 @@ export const ideaSchema = z.object({
 });
 export type BookInput = z.infer<typeof bookSchema>;
 export type IdeaInput = z.infer<typeof ideaSchema>;
+export const bookDraftSchema = bookSchema.extend({ title: z.string().max(160), synopsis: z.string().max(10000) });
+export const ideaDraftSchema = ideaSchema.extend({ title: z.string().max(160), body: z.string().max(100000) });

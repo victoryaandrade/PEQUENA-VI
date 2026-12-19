@@ -63,7 +63,7 @@ export class WorkspaceRepository {
 
   async savePreferences(preferences: Preferences): Promise<void> {
     await this.db.runAsync(
-      'UPDATE preferences SET theme = ?, textSize = ? WHERE id = 1',
+      'INSERT INTO preferences(id,theme,textSize) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET theme=excluded.theme,textSize=excluded.textSize',
       preferences.theme,
       preferences.textSize,
     );

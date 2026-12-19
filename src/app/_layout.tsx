@@ -41,7 +41,7 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
         Vamos abrir seu espaço novamente
       </Text>
       <Text style={{ fontSize: 16, color: '#493630' }}>
-        O Escreva encontrou uma dificuldade. Seus dados existentes foram preservados.
+        O Pequena Vi encontrou uma dificuldade. Seus dados existentes foram preservados.
       </Text>
       <Pressable
         accessibilityRole="button"

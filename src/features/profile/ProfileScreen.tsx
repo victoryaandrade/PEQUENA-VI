@@ -145,7 +145,7 @@ export function ProfileScreen() {
       <View style={{ gap: 6 }}>
         <Text variant="reading">Escreva sem perder suas ideias.</Text>
         <Text variant="small" muted>
-          Escreva · versão 0.1.0 · Estrutura inicial
+          Pequena Vi · versão 0.1.0
         </Text>
       </View>
     </Screen>

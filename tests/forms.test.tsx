@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider';
 import { BookFormScreen } from '@/features/books/BookFormScreen';
 import { IdeaFormScreen } from '@/features/ideas/IdeaFormScreen';
+import { createDraftRepository } from './helpers/drafts';
 
 const mockFinish = jest.fn();
 jest.mock('@/shared/hooks/useFormExit', () => ({ useFormExit: () => mockFinish }));
@@ -16,6 +17,8 @@ beforeEach(() => {
   (useWorkspace as jest.Mock).mockReturnValue({
     books: [],
     ideas: [],
+    drafts: [],
+    repository: createDraftRepository(),
     saveBook: mockSaveBook,
     saveIdea: mockSaveIdea,
   });
@@ -33,7 +36,7 @@ describe('criação local', () => {
     await waitFor(() =>
       expect(mockSaveBook).toHaveBeenCalledWith(
         { title: 'Meu primeiro livro', synopsis: '', color: 'clay' },
-        undefined,
+        undefined, 'book:new',
       ),
     );
     await waitFor(() => expect(mockFinish).toHaveBeenCalledTimes(1));

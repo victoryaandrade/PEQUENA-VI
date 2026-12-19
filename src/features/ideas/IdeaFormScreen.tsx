@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider';
-import { ideaSchema, type IdeaInput } from '@/features/workspace/schemas';
+import { ideaDraftSchema, ideaSchema, type IdeaInput } from '@/features/workspace/schemas';
 import { Button, EmptyState, Field, Header, Screen, Text } from '@/shared/components/ui';
 import { useTheme } from '@/shared/theme/ThemeProvider';
 import { useFormExit } from '@/shared/hooks/useFormExit';
 import { countWords } from '@/shared/utils/text';
+import { usePersistentDraft } from '@/shared/hooks/usePersistentDraft';
 
 export function IdeaFormScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -16,16 +17,21 @@ export function IdeaFormScreen() {
   const existing = ideas.find((idea) => idea.id === id);
   const [error, setError] = useState('');
   const saving = useRef(false);
+  const draftId = `idea:${id}`;
+  const draft = usePersistentDraft(draftId, `/ideia/${id}`, { title: existing?.title ?? '', body: existing?.body ?? '' }, (value) => ideaDraftSchema.parse(value));
   const {
     control,
     handleSubmit,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<IdeaInput>({
     resolver: zodResolver(ideaSchema),
-    defaultValues: { title: existing?.title ?? '', body: existing?.body ?? '' },
+    defaultValues: draft.initial,
   });
-  const finish = useFormExit(isDirty, '/ideias');
+  const finish = useFormExit(isDirty, '/ideias', { onDiscard: draft.clear });
   const body = useWatch({ control, name: 'body' });
+  const title = useWatch({ control, name: 'title' });
+  const writer = draft.writer;
+  useEffect(() => { if (isDirty) void writer.submit({ title, body }).catch(() => undefined); }, [writer, isDirty, title, body]);
   if (id !== 'nova' && !existing)
     return (
       <Screen>
@@ -42,7 +48,8 @@ export function IdeaFormScreen() {
       saving.current = true;
       setError('');
       try {
-        await saveIdea(input, existing);
+        await writer.flush();
+        await saveIdea(input, existing, draftId);
         finish();
       } catch {
         saving.current = false;
@@ -100,6 +107,7 @@ export function IdeaFormScreen() {
         {countWords(body)} palavras · {body.length} caracteres
       </Text>
       {error && <Text accessibilityRole="alert">{error}</Text>}
+      {draft.state.failed ? <><Text accessibilityRole="alert">Não foi possível guardar o rascunho. Seu texto continua aqui.</Text><Button label="Tentar salvar rascunho" variant="secondary" onPress={() => { void writer.flush().catch(() => undefined); }} /></> : <Text variant="small" muted>{draft.state.pending ? 'Guardando rascunho…' : draft.state.savedAt || draft.recovered ? 'Rascunho guardado neste dispositivo.' : 'Seu rascunho será guardado enquanto você escreve.'}</Text>}
       <Button
         label="Guardar ideia"
         icon="check"

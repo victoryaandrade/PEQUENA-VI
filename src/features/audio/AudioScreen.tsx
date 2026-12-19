@@ -10,7 +10,7 @@ export function AudioScreen() {
       <EmptyState
         icon="mic"
         title="Um espaço para a sua voz"
-        description="Gravação e transcrição offline estão previstas para a etapa 5 do Escreva. Ainda não estão disponíveis nesta versão."
+        description="Gravação e transcrição offline estão previstas para a próxima etapa do Pequena Vi. Ainda não estão disponíveis nesta versão."
       />
       <View style={{ padding: 22, backgroundColor: colors.quiet, borderRadius: 18, gap: 14 }}>
         <Icon name="shield" />

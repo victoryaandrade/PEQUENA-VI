@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { unlinkSync } from 'node:fs';
 import { initialMigration } from '../src/core/database/migrations/001-initial.ts';
 import { WorkspaceRepository } from '../src/features/workspace/repository.ts';
-import { migrateDatabase } from '../src/core/database/migrate.ts';
+import { DATABASE_VERSION, migrateDatabase } from '../src/core/database/migrate.ts';
 
 function adapter(db) {
   return {
@@ -84,8 +84,8 @@ test('versioned migration can run again without erasing content and refuses newe
     await new WorkspaceRepository(adapter(db)).saveBook(book);
     await migrateDatabase(adapter(db));
     assert.equal((await new WorkspaceRepository(adapter(db)).load()).books[0].id, book.id);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1);
-    db.exec('PRAGMA user_version = 2');
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, DATABASE_VERSION);
+    db.exec(`PRAGMA user_version = ${DATABASE_VERSION + 1}`);
     await assert.rejects(migrateDatabase(adapter(db)), /versão mais recente/);
     assert.equal(db.prepare('SELECT count(*) AS count FROM books').get().count, 1);
   } finally {
