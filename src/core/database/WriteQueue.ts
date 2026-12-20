@@ -6,8 +6,12 @@ export class WriteQueue {
   run<T>(action: () => Promise<T>): Promise<T> {
     const result = this.tail.then(action);
     this.tail = result.then(
-      () => { this.failure = null; },
-      (error: unknown) => { this.failure = error; },
+      () => {
+        this.failure = null;
+      },
+      (error: unknown) => {
+        this.failure = error;
+      },
     );
     return result;
   }
@@ -18,11 +22,15 @@ export class WriteQueue {
   }
 }
 
-export interface Flushable { flush(): Promise<void>; }
+export interface Flushable {
+  flush(): Promise<void>;
+}
 const pending = new Set<Flushable>();
 export function registerWriteQueue(queue: Flushable): () => void {
   pending.add(queue);
-  return () => { pending.delete(queue); };
+  return () => {
+    pending.delete(queue);
+  };
 }
 export async function flushPendingWrites(): Promise<void> {
   await Promise.all([...pending].map((queue) => queue.flush()));

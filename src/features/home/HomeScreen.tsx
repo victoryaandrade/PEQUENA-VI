@@ -1,15 +1,55 @@
+import { useCallback } from 'react';
 import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider';
 import { BookCover } from '@/features/books/BookCover';
 import { Button, Icon, Screen, styles, Text } from '@/shared/components/ui';
 import { useTheme } from '@/shared/theme/ThemeProvider';
+import { countWords } from '@/shared/utils/text';
+import { useAuth } from '@/features/auth/AuthProvider';
 
 export function HomeScreen() {
   const router = useRouter();
-  const { books, ideas } = useWorkspace();
+  const auth = useAuth();
+  const { books, ideas, chapters = [], sessions = [], preferences, refresh } = useWorkspace();
+  useFocusEffect(
+    useCallback(() => {
+      void refresh().catch(() => undefined);
+    }, [refresh]),
+  );
   const { colors } = useTheme();
-  const latest = books[0];
+  const latest = [...books]
+    .filter((book) => book.status !== 'archived')
+    .sort((a, b) =>
+      (b.lastOpenedAt ?? b.updatedAt).localeCompare(a.lastOpenedAt ?? a.updatedAt),
+    )[0];
+  const today = new Date();
+  const day = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, '0'),
+    String(today.getDate()).padStart(2, '0'),
+  ].join('-');
+  const wordsToday = sessions
+    .filter((session) => session.day === day)
+    .reduce((sum, session) => sum + session.wordsAdded, 0);
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const weekStart = [
+    monday.getFullYear(),
+    String(monday.getMonth() + 1).padStart(2, '0'),
+    String(monday.getDate()).padStart(2, '0'),
+  ].join('-');
+  const wordsWeek = sessions
+    .filter((session) => session.day >= weekStart && session.day <= day)
+    .reduce((sum, session) => sum + session.wordsAdded, 0);
+  const displayName =
+    preferences.name ||
+    (typeof auth.session?.user.user_metadata?.display_name === 'string'
+      ? auth.session.user.user_metadata.display_name
+      : '');
+  const bookWords = chapters
+    .filter((chapter) => chapter.bookId === latest?.id)
+    .reduce((sum, chapter) => sum + countWords(chapter.text), 0);
   return (
     <Screen>
       <View style={styles.between}>
@@ -30,6 +70,7 @@ export function HomeScreen() {
       </View>
       <View style={{ gap: 14, paddingTop: 12, paddingBottom: 4 }}>
         <Text muted>Seu espaço de escrita</Text>
+        {displayName ? <Text variant="reading">Olá, {displayName}.</Text> : null}
         <Text variant="title" accessibilityRole="header">
           Toda história começa{'\n'}com uma ideia.
         </Text>
@@ -40,7 +81,7 @@ export function HomeScreen() {
       {latest ? (
         <View style={{ backgroundColor: colors.quiet, borderRadius: 20, padding: 22, gap: 18 }}>
           <Text variant="small" muted>
-            Seu livro mais recente
+            {latest.lastOpenedAt ? 'Último livro acessado' : 'Seu livro mais recente'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 20, alignItems: 'center' }}>
             <View style={{ width: 112 }}>
@@ -55,9 +96,17 @@ export function HomeScreen() {
           </View>
           <Button
             label="Abrir meu livro"
-            onPress={() => router.push({ pathname: '/livro/[id]', params: { id: latest.id } })}
+            onPress={() =>
+              router.push({ pathname: '/capitulos/[bookId]', params: { bookId: latest.id } })
+            }
             icon="book-open"
           />
+          <Text muted variant="small">
+            {bookWords} palavras
+            {latest.targetWords
+              ? ` de ${latest.targetWords} · ${Math.min(100, Math.round((bookWords / latest.targetWords) * 100))}% da meta`
+              : ''}
+          </Text>
         </View>
       ) : (
         <View style={{ backgroundColor: colors.quiet, padding: 26, borderRadius: 20, gap: 20 }}>
@@ -89,6 +138,29 @@ export function HomeScreen() {
           />
         </View>
       </View>
+      {chapters.length > 0 && (
+        <View style={{ gap: 8 }}>
+          <Text variant="heading">Seu ritmo de escrita</Text>
+          <Text muted>
+            {chapters.reduce((sum, chapter) => sum + countWords(chapter.text), 0)} palavras nos seus
+            livros · {chapters.length} capítulos
+          </Text>
+          <Text muted>
+            {wordsToday} palavras acrescentadas hoje
+            {preferences.dailyGoal ? ` · meta de ${preferences.dailyGoal}` : ''}
+          </Text>
+          <Text muted>
+            {wordsWeek} palavras nesta semana
+            {preferences.weeklyGoal ? ` · meta de ${preferences.weeklyGoal}` : ''}
+          </Text>
+          <Button
+            label="Ajustar minhas metas"
+            icon="target"
+            variant="secondary"
+            onPress={() => router.push('/preferencias')}
+          />
+        </View>
+      )}
       {ideas.length > 0 && (
         <View style={{ gap: 16 }}>
           <View style={styles.between}>
@@ -126,8 +198,9 @@ export function HomeScreen() {
       <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 24, gap: 8 }}>
         <Text variant="reading">Escreva sem perder suas ideias.</Text>
         <Text variant="small" muted>
-          Livros e ideias salvos localmente. A sincronização com sua conta chegará em uma próxima
-          etapa.
+          {auth.session
+            ? 'Escrita disponível sem internet. Confira a sincronização antes de trocar de dispositivo.'
+            : 'Livros e ideias salvos neste dispositivo. Entre na sua conta para usar um espaço com sincronização.'}
         </Text>
       </View>
     </Screen>

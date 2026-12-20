@@ -6,7 +6,10 @@ test('autosave serializes writes and commits the newest text last', async () => 
   let finishFirst;
   const saved = [];
   const writer = new DurableWriter(async (value) => {
-    if (!saved.length) await new Promise((resolve) => { finishFirst = resolve; });
+    if (!saved.length)
+      await new Promise((resolve) => {
+        finishFirst = resolve;
+      });
     saved.push(value);
   });
   const first = writer.submit('primeiro');
@@ -22,7 +25,10 @@ test('autosave serializes writes and commits the newest text last', async () => 
 test('autosave retains the unsaved snapshot after failure and can retry', async () => {
   let fail = true;
   let stored = '';
-  const writer = new DurableWriter(async (value) => { if (fail) throw new Error('disk full'); stored = value; });
+  const writer = new DurableWriter(async (value) => {
+    if (fail) throw new Error('disk full');
+    stored = value;
+  });
   await assert.rejects(writer.submit('texto preservado'));
   assert.equal(writer.getSnapshot().failed, true);
   assert.equal(writer.getSnapshot().pending, true);

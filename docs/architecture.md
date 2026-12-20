@@ -1,109 +1,89 @@
-# Arquitetura do Escreva
+# Arquitetura atual — Pequena Vi
 
-## Direção visual
+## Aplicativo
 
-Uma biblioteca pessoal com a calma de um caderno aberto. Papel `#F7F3ED`, branco
-`#FFFCF8`, tinta `#493630`, linho `#E8DED2`, argila `#B4826D` e texto secundário
-`#75645B`. Ações usam tinta escura; argila aparece nas capas e detalhes, com uma
-variante mais escura para texto. O modo noturno usa papel marrom escuro e tinta clara.
+Expo Router mantém Stack e cinco abas. AuthProvider restaura a sessão e coordena
+a troca de espaço somente após guardar as alterações. Durante a transição,
+um modal impede acesso à interface anterior. Uma falha mantém o espaço montado
+para permitir nova tentativa sem descartar a escrita.
 
-Lora nos títulos e na escrita; DM Sans na navegação e nos formulários. Fontes
-embarcadas, com licenças OFL. Layout alinhado à esquerda, largura máxima de 720,
-respeito às áreas seguras, rolagem, teclado e tamanho de fonte do sistema. Alvos de
-toque de pelo menos 48 pontos. As capas têm lombada e composição tipográfica próprias.
+ScopedWorkspace abre SQLiteProvider com chave e nome derivados do UUID da conta.
+Sem conta, abre o banco local original. WorkspaceProvider instancia um
+StudioRepository por banco; ThemeProvider e SyncProvider ficam dentro desse escopo.
+Conta e alteração de senha usam Stack.Protected e também verificam a sessão.
 
-```
-Início                    Biblioteca                Ideias
-marca / espaço local      título / adicionar        título / adicionar
-convite à escrita         pesquisa / apresentação   pesquisa / favoritas
-livro recente ou convite  capas / estado vazio       textos / estado vazio
-atalhos                   abrir e editar             editar / favoritar / remover
-ideias recentes
-               Início · Biblioteca · Ideias · Áudios · Perfil
-```
+Tokens ficam no SecureStore. O adaptador serializa operações por chave, divide
+sessões grandes em partes pequenas e troca o ponteiro apenas após a gravação
+completa. A sessão anterior permanece legível se a substituição falhar.
+Uma falha transitória de rede pode abrir a cópia local de uma sessão previamente
+autenticada; o servidor continua exigindo uma sessão válida para todas as RPCs.
 
-O uso da paleta quente vem do briefing. Para evitar um painel genérico, não há
-indicadores inventados, métricas vazias nem dados de demonstração. As capas são o
-elemento visual de destaque. Cada área apresenta conteúdo real ou orienta o primeiro passo.
+## Persistência e escrita
 
-## Camadas implementadas
+Migrations SQLite 001 e 002 são versionadas e transacionais; não há reset.
+StudioRepository serializa mutações em WriteQueue. Conteúdo, histórico e operação
+de sincronização são gravados na mesma transação. Rascunhos mantêm a revisão de
+origem; uma edição baseada em conteúdo antigo não substitui silenciosamente uma
+versão remota recebida depois.
 
-- `src/app`: somente rotas e composição dos provedores.
-- `src/features`: telas, formulários, validação e repositório do espaço local.
-- `src/core/database`: abertura via SQLiteProvider e migrations versionadas.
-- `src/shared`: componentes, tema, tipos, proteção de navegação e utilitários.
+TenTap edita HTML em WebView. O aplicativo sanitiza conteúdo, bloqueia navegação
+externa e usa imagens locais com referências canônicas asset:UUID. DurableWriter
+mantém o snapshot mais recente após falhas e serializa autosaves. Leituras do
+editor têm sequência para ignorar respostas antigas. Salvar explicitamente
+suspende a edição da WebView durante a captura final. Entrar no histórico e voltar
+reabre o conteúdo atualizado. A versão de origem do editor avança apenas com
+confirmações de suas próprias operações.
 
-As telas pedem operações ao WorkspaceProvider; ele usa o WorkspaceRepository.
-As consultas são parametrizadas. A interface só anuncia sucesso após a gravação.
-Os formulários mantêm o texto após uma falha e perguntam antes de descartar alterações.
-SQLite usa WAL; a migration inicial e o avanço de `user_version` são transacionais.
+Ao enviar o aplicativo ao fundo, as filas registradas tentam concluir as gravações.
+Isso não garante execução após encerramento abrupto pelo sistema. Falhas ficam
+visíveis e permitem repetir. Rascunhos, lixeira e versões têm telas próprias.
 
-O banco `escreva-local-v1.db` é exclusivamente um espaço local sem conta. Não contém
-tokens nem senhas. Antes de introduzir autenticação, criar bancos distintos por UUID
-de usuário e um fluxo explícito para importar conteúdo local. Não conectar esse banco
-diretamente a uma sessão nem exibir suas informações a outra conta automaticamente.
+## Sincronização
 
-## Modelo local da etapa 1
+As entidades SQLite são representadas por documentos tipados na tabela privada
+pv_documents, mantendo o esquema local existente. pv_operations guarda recibos
+com digest e resposta, sem duplicar o texto inteiro a cada autosave,
+idempotentes; pv_sync_state fornece sequência por conta. As relações compostas
+incluem proprietário e tipo, impedindo vínculos entre contas.
 
-- `books`: UUID, título, sinopse, cor da capa, datas e exclusão lógica reservada.
-- `ideas`: UUID, título derivável, texto, favorito, datas e exclusão lógica.
-- `preferences`: linha única, tema e tamanho do texto, com restrições de domínio.
+pv_push obtém o usuário por auth.uid(), nunca por um parâmetro enviado pelo
+aplicativo. Confere UUID da operação, payload e revisão base. A revisão só avança
+se coincidir com a remota. Um lock transacional por conta impede o cursor de
+ignorar uma revisão cuja transação ainda não confirmou.
 
-Índices parciais para registros ativos ordenados por atualização. Não há exclusão
-definitiva na interface. Remover ideia preenche `deletedAt`; a interface da lixeira
-ainda está pendente. Não executar limpeza automática.
+pv_pull inclui dependências de livros, capítulos, ideias e arquivos na página.
+O cursor avança somente pela página principal, depois de todo o lote ser gravado
+no SQLite. Exclusões são lógicas. Documentos com mudanças ou rascunhos locais
+geram conflito; ambas as versões são preservadas. A resolução exige escolha
+explícita. Recibos de operações e versões protegidas não são limpos automaticamente.
 
-## Dependências por etapa
+A fila compacta apenas operações nunca tentadas. Uma tentativa ambígua mantém
+UUID e payload e bloqueia operações posteriores da mesma entidade até receber
+resposta. O motor valida a conta antes de cada etapa e pode interromper requisições
+na troca de espaço. Eventos de rede, edições, retorno ao aplicativo e uma consulta
+por minuto fazem novas tentativas; não é necessário Realtime.
 
-1. Expo, React Native, TypeScript, Router, SQLite, Crypto, fontes, Development Client,
-   React Hook Form, Zod, Jest, React Native Testing Library, ESLint e Prettier.
-2. Supabase JS e SecureStore: sessão persistente, refresh e callbacks mobile.
-3. Editor mobile a selecionar e validar em textos longos; capítulos e versões.
-4. NetInfo, sincronização transacional e Supabase PostgreSQL/Storage.
-5. Expo Audio, FileSystem e whisper.rn em Development Build. Selecionar Tiny/Base
-   multilíngue, validar licença, checksum, memória e compatibilidade de áudio.
-6. Organização criativa, personagens, pesquisa e metas.
-7. Prévia e geração real dos arquivos PDF, DOCX, EPUB e TXT; bibliotecas a validar.
-8. Refinamento, notificações opcionais, testes em dispositivos e publicação.
+## Arquivos e exportação
 
-Dependências das próximas etapas não são instaladas antecipadamente. A configuração
-de Development Build já existe; não há integração nativa de Whisper nesta entrega.
+Arquivos ficam em diretórios por conta. Apenas caminhos do diretório aberto são
+aceitos. Buckets privados usam a pasta UUID do proprietário, políticas de leitura,
+inserção e remoção e nenhuma política de sobrescrita. localUri não é enviado ao
+servidor; cada dispositivo mantém seu caminho local ao receber metadados.
 
-## Plano do modelo autenticado (a implementar)
+Downloads são explícitos e gravam outra cópia antes de atualizar o banco.
+Uma falha não sobrescreve o arquivo original. O plano gratuito é usado sem upgrades
+ou contratação pelo aplicativo; erros de limite preservam a cópia local.
 
-`profiles.id` referencia `auth.users.id`. Cada entidade privada terá `user_id NOT NULL`
-e RLS tanto em leitura quanto em escrita com `auth.uid() = user_id`. Chaves estrangeiras
-compostas com `user_id` impedirão referências a obras de outra conta.
+Exportações usam pdf-lib/fontkit, docx e fflate. O modelo de blocos mantém
+parágrafos, marcas, listas, imagens e quebras. PDF e EPUB incorporam fontes.
+Arquivos são gravados no diretório de exportações da conta e compartilhados pelo
+sistema. Os geradores são independentes de recursos nativos e testados com arquivos
+reais. A prévia usa outra WebView, com JavaScript desabilitado.
 
-| Entidade          | Vínculo previsto                                            |
-| ----------------- | ----------------------------------------------------------- |
-| books             | usuário; título, metadados, status e meta                   |
-| chapters          | usuário e livro; posição, conteúdo estruturado e cursor     |
-| ideas             | usuário; livro/capítulo opcionais                           |
-| characters        | usuário e livro                                             |
-| notes             | usuário; livro/capítulo opcionais; planejamento e notas     |
-| references        | usuário; livro/capítulo/categoria opcionais                 |
-| recordings        | usuário; arquivo persistente, duração e vínculos opcionais  |
-| transcriptions    | usuário e gravação; conteúdo editável e status              |
-| book_settings     | usuário e livro; restrição única por livro                  |
-| files             | usuário; caminho, tipo, tamanho, checksum e estado de envio |
-| writing_goals     | usuário; livro opcional e período                           |
-| writing_sessions  | usuário; livro/capítulo e atividade medida                  |
-| document_versions | usuário, documento, revisão e conteúdo preservado           |
-| sync_operations   | usuário, UUID da operação, entidade e versão base           |
-| sync_conflicts    | usuário, documento e referências às versões preservadas     |
+## Pendências
 
-## Sincronização prevista
-
-Salvar documento, versão e operação pendente na mesma transação SQLite. Cada operação
-terá UUID idempotente e revisão base. O servidor deverá verificar propriedade e revisão
-em uma transação: se a revisão remota divergir, preservar ambos os conteúdos e registrar
-conflito; se coincidir, aplicar e confirmar a operação. Repetir uma operação confirmada
-deverá devolver o mesmo resultado. Nunca usar substituição cega pela última atualização.
-
-Pull paginado com cursor estável, exclusões lógicas e reprocessamento após falhas.
-Somente avançar o cursor depois de persistir todo o lote. Mostrar estado sincronizado
-apenas após confirmar documentos e arquivos. Conflitos não serão eliminados por retenção.
-Buckets privados e URLs assinadas; nenhum áudio será enviado a serviços externos de IA.
-
-Essas regras são um plano de implementação, não garantias da versão 0.1.0.
+A migration foi aplicada pelo proprietário e a API recusou acesso anônimo às
+tabelas e RPCs. A validação autenticada depende de contas de teste confirmadas e
+callbacks/e-mails. Consulte SUPABASE.md. Gravação, Whisper, notificações e exclusão de
+conta ainda não estão implementados. Testes em Android/iOS e teste completo no
+projeto remoto são necessários antes de publicação.

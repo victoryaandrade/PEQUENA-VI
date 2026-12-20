@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
 import {
   DarkTheme,
   DefaultTheme,
@@ -19,6 +19,10 @@ import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
 import { migrateDatabase } from '@/core/database/migrate';
 import { WorkspaceProvider } from '@/features/workspace/WorkspaceProvider';
 import { fonts, ThemeProvider, useTheme } from '@/shared/theme/ThemeProvider';
+import { flushPendingWrites } from '@/core/database/WriteQueue';
+import { AuthProvider, useAuth } from '@/features/auth/AuthProvider';
+import { SyncProvider } from '@/features/sync/SyncProvider';
+import { databaseForUser } from '@/core/database/scope';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -61,6 +65,22 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 
 function Navigation() {
   const { colors, dark } = useTheme();
+  const { session } = useAuth();
+  const [writeFailed, setWriteFailed] = useState(false);
+  async function flush() {
+    try {
+      await flushPendingWrites();
+      setWriteFailed(false);
+    } catch {
+      setWriteFailed(true);
+    }
+  }
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') void flush();
+    });
+    return () => listener.remove();
+  }, []);
   const base = dark ? DarkTheme : DefaultTheme;
   return (
     <NavigationTheme
@@ -77,6 +97,20 @@ function Navigation() {
       }}
     >
       <StatusBar style={dark ? 'light' : 'dark'} />
+      {writeFailed && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tentar guardar alterações pendentes"
+          onPress={() => {
+            void flush();
+          }}
+          style={{ padding: 16, backgroundColor: colors.quiet }}
+        >
+          <Text style={{ color: colors.text }}>
+            Há alterações pendentes. Toque para tentar guardar novamente.
+          </Text>
+        </Pressable>
+      )}
       <Stack
         screenOptions={{
           headerShadowVisible: false,
@@ -89,12 +123,48 @@ function Navigation() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="novo-livro" options={{ title: 'Novo livro', presentation: 'modal' }} />
         <Stack.Screen name="livro/[id]" options={{ title: 'Livro' }} />
+        <Stack.Screen name="capitulos/[bookId]" options={{ title: 'Capítulos' }} />
+        <Stack.Screen name="capitulo/[id]" options={{ title: 'Escrever' }} />
+        <Stack.Screen name="planejamento/[bookId]" options={{ title: 'Planejamento' }} />
+        <Stack.Screen name="personalizar/[bookId]" options={{ title: 'Personalizar' }} />
+        <Stack.Screen name="previa/[bookId]" options={{ title: 'Prévia e exportação' }} />
+        <Stack.Screen name="historico/[kind]/[id]" options={{ title: 'Histórico' }} />
+        <Stack.Screen name="lixeira" options={{ title: 'Lixeira' }} />
+        <Stack.Screen name="rascunhos" options={{ title: 'Rascunhos' }} />
+        <Stack.Screen name="preferencias" options={{ title: 'Preferências de escrita' }} />
+        <Stack.Screen name="entrar" options={{ title: 'Entrar' }} />
+        <Stack.Protected guard={!!session}>
+          <Stack.Screen name="conta" options={{ title: 'Minha conta' }} />
+          <Stack.Screen name="nova-senha" options={{ title: 'Nova senha' }} />
+        </Stack.Protected>
+        <Stack.Screen name="auth/callback" options={{ title: 'Confirmar conta' }} />
+        <Stack.Screen name="sincronizacao" options={{ title: 'Sincronização' }} />
         <Stack.Screen
           name="ideia/[id]"
           options={{ title: 'Guardar uma ideia', presentation: 'modal' }}
         />
       </Stack>
     </NavigationTheme>
+  );
+}
+
+function ScopedWorkspace() {
+  const { session } = useAuth();
+  const ownerId = session?.user.id;
+  return (
+    <SQLiteProvider
+      key={ownerId ?? 'local'}
+      databaseName={databaseForUser(ownerId ?? null)}
+      onInit={migrateDatabase}
+    >
+      <WorkspaceProvider ownerId={ownerId}>
+        <ThemeProvider>
+          <SyncProvider>
+            <Navigation />
+          </SyncProvider>
+        </ThemeProvider>
+      </WorkspaceProvider>
+    </SQLiteProvider>
   );
 }
 
@@ -112,12 +182,8 @@ export default function RootLayout() {
   if (error) throw error;
   if (!loaded) return null;
   return (
-    <SQLiteProvider databaseName="escreva-local-v1.db" onInit={migrateDatabase}>
-      <WorkspaceProvider>
-        <ThemeProvider>
-          <Navigation />
-        </ThemeProvider>
-      </WorkspaceProvider>
-    </SQLiteProvider>
+    <AuthProvider>
+      <ScopedWorkspace />
+    </AuthProvider>
   );
 }

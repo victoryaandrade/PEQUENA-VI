@@ -47,6 +47,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@react-native/jest-preset": "0.88.2",
     "@testing-library/react-native": "14.1.1",
     "@types/jest": "30.0.0",
@@ -70,6 +71,8 @@
     "format:check": "prettier --check .",
     "test": "jest --runInBand",
     "test:database": "node --test tests/*.test.mjs",
+    "test:supabase:public": "node scripts/check-supabase.mjs",
+    "test:supabase:live": "node scripts/supabase-integration.mjs --signup",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:database && npm run format:check"
   },
   "private": true

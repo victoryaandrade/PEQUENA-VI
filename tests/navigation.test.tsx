@@ -8,8 +8,15 @@ import {
   testRouter,
   waitFor,
 } from 'expo-router/testing-library';
-import type { Book, Idea, Preferences } from '@/shared/types/workspace';
+import type { Book, Idea } from '@/shared/types/workspace';
 import { createDraftRepository } from './helpers/drafts';
+import {
+  defaultStudioPreferences,
+  type Chapter,
+  type CreativeEntry,
+  type Draft,
+  type StudioPreferences,
+} from '@/shared/types/studio';
 
 // Persistência e recursos nativos são substituídos; Router, layouts e hooks de
 // navegação são os mesmos da aplicação, inclusive useFormExit.
@@ -50,9 +57,27 @@ const idea: Idea = {
 const mockWorkspace = {
   books: [book],
   ideas: [idea],
-  drafts: [],
-  repository: createDraftRepository(),
-  preferences: { theme: 'light', textSize: 'regular' } as Preferences,
+  drafts: [] as Draft[],
+  chapters: [] as Chapter[],
+  entries: [] as CreativeEntry[],
+  files: [],
+  sessions: [],
+  trash: [],
+  remoteVersions: {} as Record<string, number>,
+  repository: {
+    ...createDraftRepository(),
+    ownerId: 'local',
+    onAcknowledged: () => () => undefined,
+    load: jest.fn(),
+    saveChapter: jest.fn().mockResolvedValue(undefined),
+    versions: jest.fn().mockResolvedValue([]),
+  },
+  preferences: { ...defaultStudioPreferences, theme: 'light' } as StudioPreferences,
+  refresh: jest.fn().mockResolvedValue(undefined),
+  markBookOpened: jest.fn().mockResolvedValue(undefined),
+  createChapter: jest.fn(),
+  reorderChapters: jest.fn().mockResolvedValue(undefined),
+  restoreVersion: jest.fn().mockResolvedValue(undefined),
   saveBook: jest.fn().mockResolvedValue(undefined),
   saveIdea: jest.fn().mockResolvedValue(undefined),
   favoriteIdea: jest.fn().mockResolvedValue(undefined),
@@ -62,7 +87,12 @@ const mockWorkspace = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockWorkspace.preferences = { theme: 'light', textSize: 'regular' };
+  mockWorkspace.preferences = { ...defaultStudioPreferences, theme: 'light' };
+  mockWorkspace.chapters = [];
+  mockWorkspace.entries = [];
+  mockWorkspace.drafts = [];
+  mockWorkspace.repository.saveChapter.mockReset().mockResolvedValue(undefined);
+  mockWorkspace.repository.load.mockReset().mockImplementation(async () => mockWorkspace);
   mockWorkspace.saveBook.mockReset().mockResolvedValue(undefined);
   mockWorkspace.saveIdea.mockReset().mockResolvedValue(undefined);
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
@@ -95,7 +125,8 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/biblioteca'));
     expect(mockWorkspace.saveBook).toHaveBeenCalledWith(
       { title: 'Novo livro de teste', synopsis: '', color: 'clay' },
-      undefined, 'book:new',
+      undefined,
+      'book:new',
     );
     expect(Alert.alert).not.toHaveBeenCalled();
   });
@@ -109,7 +140,8 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/biblioteca'));
     expect(mockWorkspace.saveBook).toHaveBeenCalledWith(
       { title: 'Título revisado', synopsis: book.synopsis, color: book.color },
-      book, `book:${book.id}`,
+      book,
+      `book:${book.id}`,
     );
   });
 
@@ -122,7 +154,8 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/ideias'));
     expect(mockWorkspace.saveIdea).toHaveBeenCalledWith(
       { title: '', body: 'Uma nova cena de teste.' },
-      undefined, 'idea:nova',
+      undefined,
+      'idea:nova',
     );
     expect(Alert.alert).not.toHaveBeenCalled();
   });
@@ -136,7 +169,8 @@ describe('rotas reais de livros e ideias', () => {
     await waitFor(() => expect(screen).toHavePathname('/ideias'));
     expect(mockWorkspace.saveIdea).toHaveBeenCalledWith(
       { title: idea.title, body: 'Texto revisado de teste.' },
-      idea, `idea:${idea.id}`,
+      idea,
+      `idea:${idea.id}`,
     );
   });
 
@@ -225,7 +259,7 @@ describe('layouts e contexto compartilhado', () => {
   ] as const)(
     'aplica o tema %s ao mesmo contexto usado pelo Router',
     async (theme, background, ink) => {
-      mockWorkspace.preferences = { theme, textSize: 'regular' };
+      mockWorkspace.preferences = { ...defaultStudioPreferences, theme };
       function ThemeProbe() {
         const { colors } = useNavigationTheme();
         return (
@@ -242,10 +276,76 @@ describe('layouts e contexto compartilhado', () => {
     },
   );
 
-  it('mostra a indisponibilidade de capítulos, cujas rotas ainda não existem', async () => {
-    await renderRouter('src/app', { initialUrl: '/capitulo/novo' });
+  it('mostra a página indisponível para uma rota desconhecida', async () => {
+    await renderRouter('src/app', { initialUrl: '/endereco-inexistente' });
     expect(screen.getByText('Esta página não está disponível.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Ir para o início' }));
     expect(screen).toHavePathname('/');
+  });
+});
+
+describe('capítulos e novas rotas locais', () => {
+  const chapter: Chapter = {
+    id: 'chapter',
+    bookId: book.id,
+    title: 'Primeiro capítulo',
+    html: '<p>Texto inicial.</p>',
+    text: 'Texto inicial.',
+    position: 0,
+    status: 'writing',
+    notes: '',
+    cursor: 0,
+    createdAt: book.createdAt,
+    updatedAt: book.updatedAt,
+  };
+  it.each([
+    ['/capitulos/livro-teste', 'Novo capítulo'],
+    ['/planejamento/livro-teste', 'Planejamento'],
+    ['/personalizar/livro-teste', 'Seu livro, seu jeito'],
+    ['/lixeira', 'Lixeira'],
+    ['/rascunhos', 'Rascunhos recuperados'],
+    ['/preferencias', 'Preferências de escrita'],
+    ['/capitulo/ausente', 'Capítulo não encontrado'],
+    ['/historico/chapters/chapter', 'Histórico de versões'],
+  ])('abre %s no contexto real do Router', async (url, title) => {
+    await renderRouter('src/app', { initialUrl: url });
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen).toHavePathname(url);
+  });
+
+  it('cria um capítulo e abre o editor, preservando os parâmetros do livro', async () => {
+    mockWorkspace.createChapter.mockImplementationOnce(async (bookId: string, title: string) => {
+      mockWorkspace.chapters = [{ ...chapter, bookId, title }];
+      return chapter.id;
+    });
+    await renderRouter('src/app', { initialUrl: `/capitulos/${book.id}` });
+    await fireEvent.changeText(screen.getByLabelText('Título do capítulo'), 'Um novo capítulo');
+    await fireEvent.press(screen.getByRole('button', { name: 'Criar capítulo' }));
+    expect(mockWorkspace.createChapter).toHaveBeenCalledWith(book.id, 'Um novo capítulo');
+    await waitFor(() => expect(screen).toHavePathname(`/capitulo/${chapter.id}`));
+    expect(await screen.findByLabelText('Corpo do capítulo')).toBeTruthy();
+  });
+
+  it('salva o capítulo automaticamente e preserva formatação e texto após uma falha', async () => {
+    mockWorkspace.chapters = [chapter];
+    mockWorkspace.repository.saveChapter.mockRejectedValueOnce(new Error('disk full'));
+    await renderRouter('src/app', { initialUrl: `/capitulo/${chapter.id}` });
+    const editor = await screen.findByLabelText('Corpo do capítulo');
+    await fireEvent.changeText(editor, '<p><strong>Texto preservado.</strong></p>');
+    await waitFor(() => expect(mockWorkspace.repository.saveChapter).toHaveBeenCalled());
+    expect(await screen.findByRole('button', { name: 'Tentar salvar novamente' })).toBeTruthy();
+    expect(screen.getByLabelText('Corpo do capítulo').props.value).toContain('Texto preservado');
+    await fireEvent.press(screen.getByRole('button', { name: 'Tentar salvar novamente' }));
+    await waitFor(() =>
+      expect(mockWorkspace.repository.saveChapter).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          html: '<p style="text-align:left"><strong>Texto preservado.</strong></p>',
+          text: 'Texto preservado.',
+        }),
+        'autosave',
+        'chapter:chapter',
+      ),
+    );
+    expect(await screen.findByText('Capítulo salvo.')).toBeTruthy();
   });
 });

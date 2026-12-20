@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider';
@@ -13,14 +13,22 @@ import { usePersistentDraft } from '@/shared/hooks/usePersistentDraft';
 
 export function BookFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
   const { books, saveBook } = useWorkspace();
   const existing = books.find((book) => book.id === id);
   const [error, setError] = useState('');
   const saving = useRef(false);
   const draftId = id ? `book:${id}` : 'book:new';
-  const draft = usePersistentDraft(draftId, id ? `/livro/${id}` : '/novo-livro', {
-    title: existing?.title ?? '', synopsis: existing?.synopsis ?? '', color: existing?.color ?? 'clay',
-  }, (value) => bookDraftSchema.parse(value));
+  const draft = usePersistentDraft(
+    draftId,
+    id ? `/livro/${id}` : '/novo-livro',
+    {
+      title: existing?.title ?? '',
+      synopsis: existing?.synopsis ?? '',
+      color: existing?.color ?? 'clay',
+    },
+    (value) => bookDraftSchema.parse(value),
+  );
   const {
     control,
     handleSubmit,
@@ -128,16 +136,57 @@ export function BookFormScreen() {
         />
       </View>
       {error && <Text accessibilityRole="alert">{error}</Text>}
-      {draft.state.failed ? <><Text accessibilityRole="alert">Não foi possível guardar o rascunho. Seu texto continua aqui.</Text><Button label="Tentar salvar rascunho" variant="secondary" onPress={() => { void writer.flush().catch(() => undefined); }} /></> : <Text variant="small" muted>{draft.state.pending ? 'Guardando rascunho…' : draft.state.savedAt || draft.recovered ? 'Rascunho guardado neste dispositivo.' : 'Seu rascunho será guardado enquanto você escreve.'}</Text>}
+      {draft.state.failed ? (
+        <>
+          <Text accessibilityRole="alert">
+            Não foi possível guardar o rascunho. Seu texto continua aqui.
+          </Text>
+          <Button
+            label="Tentar salvar rascunho"
+            variant="secondary"
+            onPress={() => {
+              void writer.flush().catch(() => undefined);
+            }}
+          />
+        </>
+      ) : (
+        <Text variant="small" muted>
+          {draft.state.pending
+            ? 'Guardando rascunho…'
+            : draft.state.savedAt || draft.recovered
+              ? 'Rascunho guardado neste dispositivo.'
+              : 'Seu rascunho será guardado enquanto você escreve.'}
+        </Text>
+      )}
       <Button
         label="Salvar livro"
         icon="check"
         loading={isSubmitting}
         onPress={() => void submit()}
       />
+      {existing && (
+        <>
+          <Button
+            label="Abrir capítulos"
+            icon="book-open"
+            variant="secondary"
+            onPress={() =>
+              router.push({ pathname: '/capitulos/[bookId]', params: { bookId: existing.id } })
+            }
+          />
+          <Button
+            label="Personalizar livro"
+            icon="sliders"
+            variant="secondary"
+            onPress={() =>
+              router.push({ pathname: '/personalizar/[bookId]', params: { bookId: existing.id } })
+            }
+          />
+        </>
+      )}
       <Text variant="small" muted>
-        Salvo neste dispositivo. Capítulos, planejamento e sincronização serão adicionados nas
-        próximas etapas.
+        Salvo neste dispositivo. Quando você usa uma conta, as alterações entram na fila de
+        sincronização.
       </Text>
     </Screen>
   );

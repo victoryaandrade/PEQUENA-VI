@@ -36,7 +36,16 @@ export function BookCover({
         overflow: 'hidden',
       }}
     >
-      {cover?.localUri && <><Image source={{ uri: cover.localUri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" /><View style={[StyleSheet.absoluteFillObject,{ backgroundColor: '#00000055' }]} /></>}
+      {cover?.localUri && (
+        <>
+          <Image
+            source={{ uri: cover.localUri }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#00000055' }]} />
+        </>
+      )}
       <View
         style={{
           position: 'absolute',
@@ -51,12 +60,23 @@ export function BookCover({
       <Text
         variant={compact ? 'reading' : 'heading'}
         numberOfLines={4}
-        style={{ color: book.settings?.coverTextColor || (cover ? '#FFFCF8' : palette.text), fontFamily: book.settings?.font === 'sans' ? fonts.strong : fonts.title }}
+        style={{
+          color: book.settings?.coverTextColor || (cover ? '#FFFCF8' : palette.text),
+          fontFamily: book.settings?.font === 'sans' ? fonts.strong : fonts.title,
+        }}
       >
         {book.settings?.coverTitle || book.title}
       </Text>
       <View style={{ height: 1, backgroundColor: palette.line, width: '45%' }} />
-      {book.settings?.author ? <Text variant="small" numberOfLines={2} style={{ color: book.settings.coverTextColor || (cover ? '#FFFCF8' : palette.text) }}>{book.settings.author}</Text> : null}
+      {book.settings?.author ? (
+        <Text
+          variant="small"
+          numberOfLines={2}
+          style={{ color: book.settings.coverTextColor || (cover ? '#FFFCF8' : palette.text) }}
+        >
+          {book.settings.author}
+        </Text>
+      ) : null}
     </View>
   );
   return onPress ? (

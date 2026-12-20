@@ -7,7 +7,10 @@ import { createDraftRepository } from './helpers/drafts';
 const mockFinish = jest.fn();
 jest.mock('@/shared/hooks/useFormExit', () => ({ useFormExit: () => mockFinish }));
 jest.mock('@/features/workspace/WorkspaceProvider', () => ({ useWorkspace: jest.fn() }));
-jest.mock('expo-router', () => ({ useLocalSearchParams: jest.fn(() => ({ id: 'nova' })) }));
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: jest.fn(() => ({ id: 'nova' })),
+  useRouter: () => ({ push: jest.fn() }),
+}));
 jest.mock('@expo/vector-icons/Feather', () => () => null);
 
 const mockSaveBook = jest.fn();
@@ -36,7 +39,8 @@ describe('criação local', () => {
     await waitFor(() =>
       expect(mockSaveBook).toHaveBeenCalledWith(
         { title: 'Meu primeiro livro', synopsis: '', color: 'clay' },
-        undefined, 'book:new',
+        undefined,
+        'book:new',
       ),
     );
     await waitFor(() => expect(mockFinish).toHaveBeenCalledTimes(1));

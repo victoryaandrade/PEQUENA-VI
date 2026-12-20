@@ -15,6 +15,8 @@ import {
 import { useTheme } from '@/shared/theme/ThemeProvider';
 import { formatDate, matchesSearch } from '@/shared/utils/text';
 import type { Idea } from '@/shared/types/workspace';
+import { normalizeIdea } from '@/features/workspace/normalize';
+import { PickerField } from '@/shared/components/forms';
 
 export function IdeasScreen() {
   const router = useRouter();
@@ -22,9 +24,19 @@ export function IdeasScreen() {
   const { ideas, favoriteIdea, removeIdea } = useWorkspace();
   const [query, setQuery] = useState('');
   const [favorites, setFavorites] = useState(false);
+  const [category, setCategory] = useState('');
   const [busy, setBusy] = useState(false);
   const filtered = ideas.filter(
-    (idea) => (!favorites || idea.favorite) && matchesSearch(query, idea.title, idea.body),
+    (idea) =>
+      (!favorites || idea.favorite) &&
+      (!category || normalizeIdea(idea).category === category) &&
+      matchesSearch(
+        query,
+        idea.title,
+        idea.body,
+        normalizeIdea(idea).category,
+        ...normalizeIdea(idea).tags,
+      ),
   );
   async function perform(action: () => Promise<void>) {
     if (busy) return;
@@ -38,18 +50,14 @@ export function IdeasScreen() {
     }
   }
   function remove(idea: Idea) {
-    Alert.alert(
-      'Remover ideia?',
-      'A ideia sairá da lista. A recuperação pela lixeira ainda não está disponível nesta versão.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Remover',
-          style: 'destructive',
-          onPress: () => void perform(() => removeIdea(idea.id)),
-        },
-      ],
-    );
+    Alert.alert('Remover ideia?', 'A ideia sairá da lista e poderá ser restaurada pela lixeira.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Remover',
+        style: 'destructive',
+        onPress: () => void perform(() => removeIdea(idea.id)),
+      },
+    ]);
   }
   return (
     <Screen scroll={false}>
@@ -72,6 +80,17 @@ export function IdeasScreen() {
             onChangeText={setQuery}
             placeholder="Uma palavra, uma lembrança…"
             returnKeyType="search"
+          />
+          <PickerField
+            label="Categoria das ideias"
+            value={category}
+            options={[
+              { value: '', label: 'Todas as categorias' },
+              ...[
+                ...new Set(ideas.map((idea) => normalizeIdea(idea).category).filter(Boolean)),
+              ].map((value) => ({ value, label: value })),
+            ]}
+            onChange={setCategory}
           />
           <View style={styles.between}>
             <Text muted variant="small">

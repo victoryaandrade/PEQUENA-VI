@@ -1,4 +1,8 @@
-export interface WriterState { pending: boolean; failed: boolean; savedAt: number | null; }
+export interface WriterState {
+  pending: boolean;
+  failed: boolean;
+  savedAt: number | null;
+}
 
 /** Mantém o snapshot mais recente durante falhas e nunca executa dois saves em paralelo. */
 export class DurableWriter<T> {
@@ -9,10 +13,20 @@ export class DurableWriter<T> {
   private state: WriterState = { pending: false, failed: false, savedAt: null };
   private readonly listeners = new Set<() => void>();
 
-  constructor(save: (value: T) => Promise<void>) { this.save = save; }
+  constructor(save: (value: T) => Promise<void>) {
+    this.save = save;
+  }
   getSnapshot = (): WriterState => this.state;
-  subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
-  private emit(patch: Partial<WriterState>): void { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener(); }
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  private emit(patch: Partial<WriterState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
   submit(value: T): Promise<void> {
     this.value = { sequence: ++this.sequence, content: value };
     this.emit({ pending: true });
@@ -34,14 +48,21 @@ export class DurableWriter<T> {
         if (this.value?.sequence === next.sequence) this.value = null;
         this.emit({ pending: this.value !== null, failed: false, savedAt: Date.now() });
       }
-    } catch (error) { this.emit({ pending: true, failed: true }); throw error; }
+    } catch (error) {
+      this.emit({ pending: true, failed: true });
+      throw error;
+    }
   }
   async flush(): Promise<void> {
     if (this.running) await this.running;
     if (this.value) await this.start();
   }
   async discard(): Promise<void> {
-    try { if (this.running) await this.running; } catch { /* Descarte somente por decisão explícita. */ }
+    try {
+      if (this.running) await this.running;
+    } catch {
+      /* Descarte somente por decisão explícita. */
+    }
     this.value = null;
     this.emit({ pending: false, failed: false });
   }

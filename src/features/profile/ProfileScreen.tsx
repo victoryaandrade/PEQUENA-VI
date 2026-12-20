@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { Image, Pressable, View } from 'react-native';
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider';
-import { Header, Icon, Screen, Text } from '@/shared/components/ui';
+import { Button, Header, Icon, Screen, Text } from '@/shared/components/ui';
 import { useTheme } from '@/shared/theme/ThemeProvider';
 import type { Preferences, ThemeMode } from '@/shared/types/workspace';
+import { useAuth } from '@/features/auth/AuthProvider';
 
 function Choice({
   label,
@@ -43,12 +45,17 @@ function Choice({
 }
 
 export function ProfileScreen() {
-  const { preferences, setPreferences, books, ideas } = useWorkspace();
+  const router = useRouter();
+  const auth = useAuth();
+  const { preferences, setPreferences, books, ideas, files = [] } = useWorkspace();
+  const avatar = files.find((file) => file.id === preferences.avatarFileId);
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [feedback, setFeedback] = useState('');
   async function save(update: Partial<Preferences>) {
-    if (busy) return;
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setFeedback('');
     try {
@@ -57,18 +64,33 @@ export function ProfileScreen() {
     } catch {
       setFeedback('Não foi possível salvar. Tente novamente.');
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
   return (
     <Screen>
       <Header title="Seu espaço" subtitle="Deixe a escrita confortável para você." />
+      <Button
+        label={auth.session ? 'Minha conta e sincronização' : 'Entrar ou criar conta'}
+        icon="user"
+        variant="secondary"
+        onPress={() => router.push(auth.session ? '/conta' : '/entrar')}
+      />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18, paddingVertical: 8 }}>
         <View style={{ backgroundColor: colors.quiet, borderRadius: 24, padding: 20 }}>
-          <Icon name="feather" size={30} />
+          {avatar?.localUri ? (
+            <Image
+              source={{ uri: avatar.localUri }}
+              style={{ width: 52, height: 52, borderRadius: 18 }}
+              accessibilityLabel="Sua foto de perfil"
+            />
+          ) : (
+            <Icon name="feather" size={30} />
+          )}
         </View>
         <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="heading">Escrita local</Text>
+          <Text variant="heading">{preferences.name || 'Escrita local'}</Text>
           <Text muted variant="small">
             {books.length} {books.length === 1 ? 'livro' : 'livros'} e {ideas.length}{' '}
             {ideas.length === 1 ? 'ideia' : 'ideias'}
@@ -138,11 +160,30 @@ export function ProfileScreen() {
         <Icon name="hard-drive" />
         <Text variant="heading">Onde suas ideias ficam</Text>
         <Text muted>
-          Os dados desta versão ficam apenas neste dispositivo. Remover o aplicativo pode apagá-los.
-          Conta, backup e sincronização ainda não estão disponíveis.
+          {auth.session
+            ? 'Os dados ficam neste dispositivo e são sincronizados com sua conta quando há conexão. Confira as pendências antes de reinstalar o aplicativo.'
+            : 'Este é seu espaço local, separado de qualquer conta. Remover o aplicativo pode apagar estes dados. Entre na sua conta para usar um espaço com sincronização.'}
         </Text>
       </View>
       <View style={{ gap: 6 }}>
+        <Button
+          label="Lixeira"
+          icon="trash-2"
+          variant="secondary"
+          onPress={() => router.push('/lixeira')}
+        />
+        <Button
+          label="Recuperar rascunhos"
+          icon="file-text"
+          variant="secondary"
+          onPress={() => router.push('/rascunhos')}
+        />
+        <Button
+          label="Preferências de escrita e metas"
+          icon="target"
+          variant="secondary"
+          onPress={() => router.push('/preferencias')}
+        />
         <Text variant="reading">Escreva sem perder suas ideias.</Text>
         <Text variant="small" muted>
           Pequena Vi · versão 0.1.0

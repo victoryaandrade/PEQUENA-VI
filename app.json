@@ -13,6 +13,13 @@
       "expo-dev-client",
       "expo-sqlite",
       "expo-font",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Pequena Vi usa a imagem que você escolher para suas capas e textos."
+        }
+      ],
       [
         "expo-splash-screen",
         { "backgroundColor": "#F7F3ED", "image": "./assets/splash-icon.png", "imageWidth": 160 }
